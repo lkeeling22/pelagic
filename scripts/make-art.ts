@@ -1,6 +1,6 @@
 /**
  * Renders the plugin icon and Marketplace artwork with the plugin's own world and renderer,
- * so the images show exactly what the keys draw. Run with `npm run art`.
+ * so the images show exactly what the keys draw, in the pixel-art look. Run with `npm run art`.
  *
  * Keys are rendered as PNGs at the size they're shown, then each picture is laid out as an
  * HTML page and screenshotted with headless Microsoft Edge (or Chrome), which ships with
@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { makeFish } from "../src/engine/creatures.ts";
 import { OceanWorld } from "../src/engine/ocean-world.ts";
 import { lookFor } from "../src/engine/looks.ts";
 import { encodePng } from "../src/engine/png.ts";
@@ -58,152 +59,197 @@ function shoot(html: string, width: number, height: number, out: string): void {
 	console.log(`Wrote ${out}`);
 }
 
-/** A simulated tank after `seconds`, optionally mid-splash. */
-function tank(columns: number, rows: number, settings: Partial<OceanSettings>, seconds: number, seed: number, splashAt?: number, guest?: Parameters<OceanWorld["spawnGuest"]>[0]): OceanWorld {
+/** A simulated tank after `seconds`: optionally a guest sent in, a key pressed near the end, or fish placed by hand. */
+type TankOptions = {
+	guest?: Parameters<OceanWorld["spawnGuest"]>[0];
+	/** When the guest is sent in, seconds from the start. */
+	guestAt?: number;
+	/** A key press at (column, row), this many seconds before the end. */
+	press?: [number, number];
+	pressAgo?: number;
+};
+function tank(columns: number, rows: number, settings: Partial<OceanSettings>, seconds: number, seed: number, options: TankOptions = {}): OceanWorld {
 	const world = new OceanWorld(columns * TILE, rows * TILE, { ...DEFAULT_SETTINGS, timeOfDay: "day", ...settings }, mulberry32(seed));
 	const dt = 1 / 60;
 	// Guests would otherwise take minutes to turn up.
 	world.visitorWait = 1e9;
-	if (guest) world.spawnGuest(guest);
-	for (let i = 0; i < seconds * 60; i++) world.step(dt);
-	if (splashAt !== undefined) {
-		world.splash(splashAt * world.width, 1.3);
-		for (let i = 0; i < 9; i++) world.step(dt);
+	const steps = Math.round(seconds * 60);
+	const pressStep = options.press ? steps - Math.round((options.pressAgo ?? 0.35) * 60) : -1;
+	for (let i = 0; i < steps; i++) {
+		if (options.guest && i === Math.round((options.guestAt ?? 0) * 60)) world.spawnGuest(options.guest);
+		if (i === pressStep) world.blast((options.press![0] + 0.5) * TILE, (options.press![1] + 0.5) * TILE, 1);
+		world.step(dt);
 	}
 	return world;
 }
 
-/** One key as a PNG data URL, rendered at the pixel size it will be shown. */
-function keyImage(world: OceanWorld, c: number, r: number, size: number): string {
+/** Keys are drawn at twice the device's size, then enlarged with crisp pixels. */
+const KEY_RES = 144;
+
+/** One key as a PNG data URL. */
+function keyImage(world: OceanWorld, c: number, r: number, res = KEY_RES): string {
 	const s = world.settings;
 	const look = lookFor(s.theme, { water: s.customWater, sand: s.customSand, plant: s.customPlant });
-	const res = Math.ceil(size);
 	const pixels = renderKey(world, c, r, res, look, { lightRays: s.lightRays, caustics: s.caustics, sky: s.sky });
 	return `data:image/png;base64,${encodePng(res, res, pixels).toString("base64")}`;
 }
 
-/** A Stream Deck mock-up: dark body, rounded keys with gaps, at `key` px per key. */
+const crisp = "image-rendering:pixelated";
+
+/** A Stream Deck mock-up: dark body, rounded keys with gaps, at `key` px per key, centred on (x, y). */
 function deckHtml(world: OceanWorld, key: number, x: number, y: number): string {
 	const columns = world.width / TILE;
 	const rows = world.height / TILE;
-	const gap = Math.round(key * 0.22);
-	const pad = Math.round(key * 0.38);
+	const gap = Math.round(key * 0.2);
+	const pad = Math.round(key * 0.32);
 	const w = columns * key + (columns - 1) * gap + pad * 2;
 	const h = rows * key + (rows - 1) * gap + pad * 2;
 	let keys = "";
 	for (let r = 0; r < rows; r++)
 		for (let c = 0; c < columns; c++)
-			keys += `<img src="${keyImage(world, c, r, key)}" style="position:absolute;left:${pad + c * (key + gap)}px;top:${pad + r * (key + gap)}px;width:${key}px;height:${key}px;border-radius:${Math.round(key * 0.14)}px">`;
-	return `<div style="position:absolute;left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;background:#1f1f24;border-radius:${pad * 1.4}px;box-shadow:0 24px 60px rgba(0,0,0,.45)">${keys}</div>`;
+			keys += `<img src="${keyImage(world, c, r)}" style="position:absolute;left:${pad + c * (key + gap)}px;top:${pad + r * (key + gap)}px;width:${key}px;height:${key}px;border-radius:${Math.round(key * 0.16)}px;${crisp}">`;
+	return `<div style="position:absolute;left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;background:#1d1d22;border-radius:${Math.round(pad * 1.3)}px;box-shadow:0 24px 70px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06)">${keys}</div>`;
 }
 
-/** The whole world as one picture, no gaps: used for the square icon. */
-function seamlessHtml(world: OceanWorld, size: number, radius: number): string {
+/** The whole world as one seamless picture, `size` px square. */
+function seamlessHtml(world: OceanWorld, size: number, radius = 0): string {
 	const columns = world.width / TILE;
-	const rows = world.height / TILE;
 	const key = size / columns;
 	let keys = "";
-	for (let r = 0; r < rows; r++)
-		for (let c = 0; c < columns; c++) keys += `<img src="${keyImage(world, c, r, key + 0.5)}" style="position:absolute;left:${c * key}px;top:${r * key}px;width:${key + 0.5}px;height:${key + 0.5}px">`;
+	for (let r = 0; r < world.height / TILE; r++)
+		for (let c = 0; c < columns; c++) keys += `<img src="${keyImage(world, c, r)}" style="position:absolute;left:${c * key}px;top:${r * key}px;width:${key + 0.5}px;height:${key + 0.5}px;${crisp}">`;
 	return `<div style="position:relative;width:${size}px;height:${size}px;overflow:hidden;border-radius:${radius}px">${keys}</div>`;
 }
 
 const background = (top: string, bottom: string) => `<div style="position:absolute;inset:0;background:linear-gradient(${top},${bottom})"></div>`;
-const caption = (text: string, x: number, y: number, size: number, align = "left") =>
-	`<div style="position:absolute;left:${x}px;top:${y}px;transform:translateX(${align === "center" ? "-50%" : "0"});font:700 ${size}px 'Segoe UI',Arial,sans-serif;color:#fff;letter-spacing:.01em;text-shadow:0 3px 18px rgba(0,0,0,.35);white-space:nowrap">${text}</div>`;
+const font = "'Segoe UI',Arial,sans-serif";
+const caption = (text: string, x: number, y: number, size: number, align = "left", weight = 700) =>
+	`<div style="position:absolute;left:${x}px;top:${y}px;transform:translateX(${align === "center" ? "-50%" : "0"});font:${weight} ${size}px ${font};color:#fff;letter-spacing:.01em;text-shadow:0 3px 18px rgba(0,0,0,.4);white-space:nowrap">${text}</div>`;
 
 // ---------------------------------------------------------------- Icon
 
-const iconWorld = tank(2, 2, { waterLevel: 70, plantCount: 6, fishCount: 3, crab: false, starCount: 1, coralAmount: "lots" }, 9, 21);
+/** Two keys square of reef with a clownfish and a blue tang up close, under the waves. */
+function iconWorld(): OceanWorld {
+	const w = tank(2, 2, { waterLevel: 80, fishScale: 1.15, fish: false, plants: false, crab: false, starfish: false, boat: false, visitors: false }, 8, 21);
+	const clown = makeFish(w, w.fishSize("clownfish"), "clownfish");
+	const tang = makeFish(w, w.fishSize("blueTang"), "blueTang");
+	const place = () => {
+		Object.assign(clown, { x: 54, y: 86, vx: 12, vy: 0, facing: 1, turn: 1, heading: 0, stay: 1e9, resting: 0 });
+		Object.assign(tang, { x: 98, y: 58, vx: -12, vy: 0, facing: -1, turn: -1, heading: Math.PI, stay: 1e9, resting: 0 });
+	};
+	w.fish = [clown, tang];
+	// Let them settle into their swim, held in place.
+	for (let i = 0; i < 20; i++) {
+		w.step(1 / 60);
+		place();
+	}
+	return w;
+}
+const icon = iconWorld();
 for (const [size, out] of [
 	[256, "com.reform.pelagic.sdPlugin/imgs/plugin/marketplace.png"],
 	[512, "com.reform.pelagic.sdPlugin/imgs/plugin/marketplace@2x.png"],
 	[288, "marketplace/app-icon.png"],
 ] as const) {
-	shoot(seamlessHtml(iconWorld, size, 0), size, size, out);
+	shoot(seamlessHtml(icon, size), size, size, out);
 }
 
 // ---------------------------------------------------------------- Key images
 
 // The tile's default image (shown before the plugin starts drawing): one key of reef.
-const keyWorld = tank(3, 2, { waterLevel: 75, fishCount: 4, coralAmount: "lots" }, 10, 8);
+const keyWorld = tank(3, 3, { fishCount: 5 }, 14, 8);
 for (const [res, name] of [[72, "key.png"], [144, "key@2x.png"]] as const) {
 	const look = lookFor(keyWorld.settings.theme, {});
 	const out = `com.reform.pelagic.sdPlugin/imgs/actions/tile/${name}`;
-	writeFileSync(out, encodePng(res, res, renderKey(keyWorld, 1, 1, res, look, { lightRays: true, caustics: true })));
+	writeFileSync(out, encodePng(res, res, renderKey(keyWorld, 1, 1, res, look, { lightRays: true, caustics: true, sky: true })));
 	console.log(`Wrote ${out}`);
 }
-// The launcher: the icon scene with the plugin's name.
+// The launcher: the icon with the plugin's name.
 for (const [size, name] of [[72, "key.png"], [144, "key@2x.png"]] as const) {
-	const label = `<div style="position:absolute;left:0;right:0;top:${size * 0.6}px;text-align:center;font:700 ${size * 0.19}px 'Segoe UI',Arial,sans-serif;color:#fff;text-shadow:0 1px ${size * 0.05}px rgba(0,20,40,.8)">Pelagic</div>`;
-	shoot(`<div style="position:relative">${seamlessHtml(iconWorld, size, 0)}${label}</div>`, size, size, `com.reform.pelagic.sdPlugin/imgs/actions/open/${name}`);
+	const label = `<div style="position:absolute;left:0;right:0;top:${size * 0.04}px;text-align:center;font:700 ${size * 0.19}px ${font};color:#fff;text-shadow:0 1px ${size * 0.05}px rgba(0,20,40,.9)">Pelagic</div>`;
+	shoot(`<div style="position:relative">${seamlessHtml(icon, size)}${label}</div>`, size, size, `com.reform.pelagic.sdPlugin/imgs/actions/open/${name}`);
 }
 
 // ---------------------------------------------------------------- Thumbnail and gallery
 
 const W = 1920;
 const H = 960;
+const sea = background("#123f63", "#04162b");
 
+// Thumbnail: the reef at sunset, as on a real deck.
 shoot(
-	background("#0d3b66", "#04162b") +
-		deckHtml(tank(5, 3, { waterLevel: 62 }, 12, 4, 0.42), 150, 1230, 480) +
-		caption("Pelagic", 120, 330, 120) +
-		`<div style="position:absolute;left:126px;top:490px;width:520px;font:400 34px 'Segoe UI',Arial,sans-serif;color:#cfeaff;line-height:1.35">A lifelike ocean that lives across your whole Stream Deck.</div>`,
+	background("#3b2a4f", "#0a1426") +
+		deckHtml(tank(5, 3, { timeOfDay: "sunset", fishCount: 6 }, 30, 4), 170, 1240, 480) +
+		caption("Pelagic", 110, 300, 132) +
+		`<div style="position:absolute;left:116px;top:478px;width:560px;font:400 38px ${font};color:#ffe3cf;line-height:1.35">A pixel-art aquarium across your whole Stream Deck.</div>`,
 	W,
 	H,
 	"marketplace/thumbnail.png",
 );
 
 shoot(
-	background("#0d3b66", "#04162b") +
-		deckHtml(tank(5, 3, { waterLevel: 60, fishCount: 8 }, 14, 9, 0.3), 170, W / 2, 500) +
-		caption("Tap a key to make a splash", W / 2, 50, 54, "center"),
+	sea + deckHtml(tank(5, 3, { fishCount: 6 }, 20, 9, { press: [3, 0], pressAgo: 0.16 }), 190, W / 2, 520) + caption("Tap any key to make a splash", W / 2, 44, 58, "center"),
 	W,
 	H,
 	"marketplace/gallery-1.png",
 );
 
 shoot(
-	background("#0b1030", "#010409") +
-		deckHtml(tank(8, 4, { theme: "deep", waterLevel: 75, jellyCount: 3, fishCount: 8 }, 16, 12), 128, W / 2, 510) +
-		caption("Bioluminescent deep sea at night, on the XL too", W / 2, 40, 50, "center"),
+	sea +
+		deckHtml(tank(5, 3, { fishCount: 9 }, 45, 13), 190, W / 2, 520) +
+		caption("Reef fish at true-to-life sizes, roaming the whole tank", W / 2, 44, 54, "center"),
 	W,
 	H,
 	"marketplace/gallery-2.png",
 );
 
-const themes: [Partial<OceanSettings>, string][] = [
-	[{ theme: "kelp", waterLevel: 70 }, "Kelp forest"],
-	[{ theme: "open", waterLevel: 55 }, "Open ocean"],
-	[{ theme: "murky", waterLevel: 45, tide: true }, "Murky coast"],
-	[{ theme: "tropical", waterLevel: 35 }, "Low tide on the reef"],
-];
-let grid = background("#22303f", "#0c1219") + caption("Five environments, water level, tide, and a setting for every creature", W / 2, 28, 46, "center");
-themes.forEach(([settings, label], i) => {
-	const x = i % 2 === 0 ? 540 : 1380;
-	const y = i < 2 ? 305 : 712;
-	grid += deckHtml(tank(5, 3, settings, 12, 30 + i), 86, x, y) + caption(label, x, y + 180, 26, "center");
-});
-shoot(grid, W, H, "marketplace/gallery-3.png");
+const quad = (title: string, panels: [OceanWorld, string][], top: string, bottom: string, out: string) => {
+	let html = background(top, bottom) + caption(title, W / 2, 26, 50, "center");
+	// Each deck is about 540 × 340 px; its label sits just under it.
+	panels.forEach(([world, label], i) => {
+		const x = i % 2 === 0 ? 590 : 1330;
+		const y = i < 2 ? 292 : 698;
+		html += deckHtml(world, 84, x, y) + caption(label, x, y + 176, 28, "center", 600);
+	});
+	shoot(html, W, H, out);
+};
 
-shoot(
-	background("#1b4f7a", "#071a2e") +
-		deckHtml(tank(5, 3, { viewDistance: "near", fishCount: 3 }, 12, 6), 92, 520, 520) +
-		deckHtml(tank(5, 3, { viewDistance: "far", fishCount: 4 }, 12, 6), 92, 1400, 520) +
-		caption("Up close: about 1.5 m across", 520, 730, 30, "center") +
-		caption("Wider: about 3 m across", 1400, 730, 30, "center") +
-		caption("Real 3D-scanned fish, coral, sponges and crabs", W / 2, 60, 52, "center"),
-	W,
-	H,
+quad(
+	"Sunrise to starry night, following your PC's clock",
+	[
+		[tank(5, 3, { timeOfDay: "sunrise" }, 30, 31), "Sunrise"],
+		[tank(5, 3, { timeOfDay: "day" }, 30, 32), "Day"],
+		[tank(5, 3, { timeOfDay: "sunset" }, 30, 33), "Sunset"],
+		[tank(5, 3, { timeOfDay: "night" }, 30, 34), "Night"],
+	],
+	"#2a2f4a",
+	"#0a0e1a",
+	"marketplace/gallery-3.png",
+);
+
+quad(
+	"Rare visitors drop by",
+	[
+		[tank(5, 3, { fishCount: 3 }, 9, 41, { guest: "turtle" }), "A sea turtle"],
+		[tank(5, 3, { fishCount: 3 }, 14, 42, { guest: "octopus" }), "An octopus"],
+		[tank(5, 3, { fishCount: 3 }, 7.5, 43, { guest: "mermaid" }), "Now and then, a mermaid"],
+		[tank(5, 3, { fishCount: 3 }, 6, 44, { guest: "shark" }), "Big fish passing through"],
+	],
+	"#123f63",
+	"#04162b",
 	"marketplace/gallery-4.png",
 );
 
-shoot(
-	background("#0e4266", "#03172a") +
-		deckHtml(tank(5, 3, { theme: "tropical", waterLevel: 85, fishCount: 3, plantCount: 4 }, 6.6, 3, undefined, "mermaid"), 170, W / 2, 500) +
-		caption("Now and then, a visitor (optional)", W / 2, 50, 54, "center"),
-	W,
-	H,
+quad(
+	"Five environments, or your own colours",
+	[
+		[tank(5, 3, { theme: "kelp" }, 30, 51), "Kelp forest"],
+		[tank(5, 3, { theme: "open" }, 30, 52), "Open ocean"],
+		[tank(5, 3, { theme: "murky" }, 30, 53), "Murky coast"],
+		[tank(5, 3, { theme: "deep", timeOfDay: "night" }, 30, 54), "Deep sea at night"],
+	],
+	"#22303f",
+	"#0c1219",
 	"marketplace/gallery-5.png",
 );
 

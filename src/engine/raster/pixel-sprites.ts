@@ -21,6 +21,8 @@ type Loaded = {
 	ay: number;
 	/** Length of the body in art pixels (the width of its first frame). */
 	length: number;
+	/** Height of the body in art pixels. */
+	height: number;
 	frames: Record<Action, Cel[]>;
 	fps: Record<Action, number>;
 };
@@ -120,7 +122,7 @@ function load(id: SpeciesId): Loaded | null {
 		fps = { swim: swim.length * cycle, rest: rest.length * cycle * 0.6, feed: feed.length * cycle * 1.2 };
 	}
 	const [x0, y0, x1, y1] = bounds(swim[0], w, h);
-	return { w, h, ax: (x0 + x1 + 1) / 2, ay: (y0 + y1 + 1) / 2, length: x1 - x0 + 1, frames, fps };
+	return { w, h, ax: (x0 + x1 + 1) / 2, ay: (y0 + y1 + 1) / 2, length: x1 - x0 + 1, height: y1 - y0 + 1, frames, fps };
 }
 
 function art(id: SpeciesId): Loaded | null {
@@ -145,6 +147,12 @@ export function preloadSprites(): void {
 /** Length of a species' art in art pixels, or undefined if its art is missing. */
 export function artLength(id: SpeciesId): number | undefined {
 	return art(id)?.length;
+}
+
+/** How tall the creature is for its length, as drawn (undefined if its art is missing). */
+export function artAspect(id: SpeciesId): number | undefined {
+	const a = art(id);
+	return a ? a.height / a.length : undefined;
 }
 
 /** Key pixels per sprite pixel for a creature `scale` world px per sprite pixel: always a whole number. */

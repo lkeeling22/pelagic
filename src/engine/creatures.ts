@@ -149,8 +149,8 @@ export function stepFish(f: Fish, env: Env, speed: number, dt: number, others: r
 	const surface = water.surfaceY(at);
 	const floor = env.seabedY(at);
 	f.anim += dt;
-	// Room above and below: half the body height (the sprite is about 0.64 as tall as long).
-	const hs = s * 0.64;
+	// Room above and below: half the body height, from how tall its kind is drawn.
+	const hs = s * SPECIES[f.species].aspect;
 	const top = surface + hs + 3;
 	const bottom = floor - hs - 2;
 

@@ -44,6 +44,8 @@ export type Species = {
 	role: Role;
 	/** Only comes out at night. */
 	night?: boolean;
+	/** How tall its art is for its length (checked against the art by a test). */
+	aspect: number;
 	/** The depth it keeps to, as a share of the water from the surface (0) to the sand (1). */
 	zone?: readonly [number, number];
 	art: Art;
@@ -63,35 +65,35 @@ const reo = (name: string): Art => ({ file: `reodesuxz/${name}.png`, cell: [32, 
 const craftpix = (name: string, frames: number): Art => ({ file: `craftpix/${name}.png`, cell: [48, 48], facesRight: true, swim: row(0, frames), cycle: 1.2 });
 
 export const SPECIES = {
-	clownfish: { name: "Clownfish", length: 10, speed: 0.9, role: "resident", zone: [0.4, 0.95], art: shoal("ember") },
-	bream: { name: "Sea bream", length: 35, speed: 1, role: "resident", art: kelano("06") },
-	grouper: { name: "Spotted grouper", length: 60, speed: 0.7, role: "resident", zone: [0.55, 1], art: kelano("09") },
-	snapperBlue: { name: "Blue-lined snapper", length: 30, speed: 1, role: "resident", art: kelano("10") },
-	parrotfish: { name: "Parrotfish", length: 45, speed: 0.8, role: "resident", zone: [0.35, 0.95], art: kelano("12") },
-	snapperRed: { name: "Red snapper", length: 55, speed: 0.9, role: "resident", zone: [0.3, 0.9], art: kelano("13") },
-	scorpionfish: { name: "Scorpionfish", length: 30, speed: 0.5, role: "resident", zone: [0.75, 1], art: kelano("14") },
-	sergeant: { name: "Sergeant major", length: 18, speed: 1, role: "resident", zone: [0.15, 0.8], art: kelano("16") },
-	surgeonfish: { name: "Surgeonfish", length: 30, speed: 1, role: "resident", zone: [0.15, 0.8], art: kelano("22") },
-	flameAngel: { name: "Flame angelfish", length: 12, speed: 0.8, role: "resident", zone: [0.45, 1], art: kelano("28") },
-	moorishIdol: { name: "Moorish idol", length: 20, speed: 0.9, role: "resident", zone: [0.2, 0.85], art: kelano("29") },
-	blueTang: { name: "Blue tang", length: 25, speed: 1, role: "resident", zone: [0.15, 0.8], art: reo("blue_tang") },
-	puffer: { name: "Pufferfish", length: 30, speed: 0.55, role: "resident", zone: [0.35, 0.95], art: reo("puffer") },
-	seahorse: { name: "Seahorse", length: 15, speed: 0.35, role: "resident", zone: [0.5, 1], art: reo("seahorse") },
-	jack: { name: "Silver jack", length: 60, speed: 1.25, role: "resident", zone: [0.05, 0.6], art: reo("silver_fish") },
+	clownfish: { name: "Clownfish", length: 10, aspect: 0.58, speed: 0.9, role: "resident", zone: [0.4, 0.95], art: shoal("ember") },
+	bream: { name: "Sea bream", length: 35, aspect: 0.75, speed: 1, role: "resident", art: kelano("06") },
+	grouper: { name: "Spotted grouper", length: 60, aspect: 0.75, speed: 0.7, role: "resident", zone: [0.55, 1], art: kelano("09") },
+	snapperBlue: { name: "Blue-lined snapper", length: 30, aspect: 0.75, speed: 1, role: "resident", art: kelano("10") },
+	parrotfish: { name: "Parrotfish", length: 45, aspect: 0.82, speed: 0.8, role: "resident", zone: [0.35, 0.95], art: kelano("12") },
+	snapperRed: { name: "Red snapper", length: 55, aspect: 0.68, speed: 0.9, role: "resident", zone: [0.3, 0.9], art: kelano("13") },
+	scorpionfish: { name: "Scorpionfish", length: 30, aspect: 0.79, speed: 0.5, role: "resident", zone: [0.75, 1], art: kelano("14") },
+	sergeant: { name: "Sergeant major", length: 18, aspect: 0.79, speed: 1, role: "resident", zone: [0.15, 0.8], art: kelano("16") },
+	surgeonfish: { name: "Surgeonfish", length: 30, aspect: 0.75, speed: 1, role: "resident", zone: [0.15, 0.8], art: kelano("22") },
+	flameAngel: { name: "Flame angelfish", length: 12, aspect: 0.96, speed: 0.8, role: "resident", zone: [0.45, 1], art: kelano("28") },
+	moorishIdol: { name: "Moorish idol", length: 20, aspect: 1, speed: 0.9, role: "resident", zone: [0.2, 0.85], art: kelano("29") },
+	blueTang: { name: "Blue tang", length: 25, aspect: 0.74, speed: 1, role: "resident", zone: [0.15, 0.8], art: reo("blue_tang") },
+	puffer: { name: "Pufferfish", length: 30, aspect: 0.89, speed: 0.55, role: "resident", zone: [0.35, 0.95], art: reo("puffer") },
+	seahorse: { name: "Seahorse", length: 15, aspect: 1.35, speed: 0.35, role: "resident", zone: [0.5, 1], art: reo("seahorse") },
+	jack: { name: "Silver jack", length: 60, aspect: 0.74, speed: 1.25, role: "resident", zone: [0.05, 0.6], art: reo("silver_fish") },
 	// Rare visitors.
-	shark: { name: "Reef shark", length: 160, speed: 1.1, role: "passer", art: reo("shark") },
-	ray: { name: "Eagle ray", length: 150, speed: 0.8, role: "passer", art: reo("ray") },
-	swordfish: { name: "Swordfish", length: 250, speed: 1.5, role: "passer", art: craftpix("swordfish", 4) },
-	eel: { name: "Moray eel", length: 150, speed: 0.6, role: "passer", art: craftpix("eel", 6) },
-	angler: { name: "Anglerfish", length: 40, speed: 0.4, role: "passer", night: true, art: craftpix("angler", 4) },
+	shark: { name: "Reef shark", length: 160, aspect: 0.87, speed: 1.1, role: "passer", art: reo("shark") },
+	ray: { name: "Eagle ray", length: 150, aspect: 0.87, speed: 0.8, role: "passer", art: reo("ray") },
+	swordfish: { name: "Swordfish", length: 250, aspect: 0.5, speed: 1.5, role: "passer", art: craftpix("swordfish", 4) },
+	eel: { name: "Moray eel", length: 150, aspect: 0.31, speed: 0.6, role: "passer", art: craftpix("eel", 6) },
+	angler: { name: "Anglerfish", length: 40, aspect: 0.67, speed: 0.4, role: "passer", night: true, art: craftpix("angler", 4) },
 	blobfish: {
 		name: "Blobfish",
-		length: 30,
+		length: 30, aspect: 0.62,
 		speed: 0.25,
 		role: "crawler",
 		art: { file: "popshop/blobfish.png", cell: [32, 32], facesRight: false, swim: column(4, 4), rest: column(0, 8), cycle: 0.9 },
 	},
-	peach: { name: "Peach", length: 12, speed: 1, role: "jelly", art: shoal("peach") },
+	peach: { name: "Peach", length: 12, aspect: 0.87, speed: 1, role: "jelly", art: shoal("peach") },
 } as const satisfies Record<string, Species>;
 
 export type SpeciesId = keyof typeof SPECIES;

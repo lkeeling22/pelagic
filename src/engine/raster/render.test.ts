@@ -107,3 +107,11 @@ test("the pixel-art fish ship with the plugin, each its own kind", () => {
 	assert.ok(clown[0] > clown[2], `the clownfish should be orange, got ${clown.map(Math.round)}`);
 	assert.ok(tang[2] > tang[0], `the blue tang should be blue, got ${tang.map(Math.round)}`);
 });
+
+test("each species' height in the shoal table matches its art, so fish keep below the surface", async () => {
+	const { artAspect } = await import("./pixel-sprites.ts");
+	for (const id of Object.keys(SPECIES) as SpeciesId[]) {
+		const drawn = artAspect(id)!;
+		assert.ok(Math.abs(drawn - SPECIES[id].aspect) < 0.03, `${id}: table ${SPECIES[id].aspect}, art ${drawn.toFixed(2)}`);
+	}
+});
