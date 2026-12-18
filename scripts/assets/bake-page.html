@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pelagic asset bake</title>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+</head>
+<body style="margin:0;background:#000">
+<script type="module">
+/*
+ * Renders 3D scans into the images Pelagic's renderer composites. Driven by bake.ts: it
+ * fetches /jobs, renders each, and POSTs the PNGs back. Passes:
+ *   albedo  RGBA: surface colour without lighting, alpha = coverage.
+ *   normal  RGB: view-space surface normal (x right, y up, z toward the viewer), as 0..255.
+ *   preview RGB: three lit views (front, side, top) to choose an orientation.
+ * The camera is orthographic and looks along -z, so the picture is a side view.
+ */
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const log = (msg) => fetch("/log", { method: "POST", body: String(msg) });
+window.onerror = (m, s, l) => log(`error: ${m} (${s}:${l})`);
+window.onunhandledrejection = (e) => log(`error: ${e.reason?.stack ?? e.reason}`);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const draco = new DRACOLoader().setDecoderPath("/three/examples/jsm/libs/draco/gltf/");
+const loader = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+
+/** The part of a canvas with anything drawn in it, as [x, y, w, h], with a pixel to spare. */
+function opaqueRect(canvas) {
+	const c = document.createElement("canvas");
+	c.width = canvas.width;
+	c.height = canvas.height;
+	const ctx = c.getContext("2d");
+	ctx.drawImage(canvas, 0, 0);
+	const { data } = ctx.getImageData(0, 0, c.width, c.height);
+	let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+	for (let y = 0; y < c.height; y++)
+		for (let x = 0; x < c.width; x++)
+			if (data[(y * c.width + x) * 4 + 3] > 8) {
+				if (x < x0) x0 = x;
+				if (x > x1) x1 = x;
+				if (y < y0) y0 = y;
+				if (y > y1) y1 = y;
+			}
+	if (x1 < 0) return [0, 0, c.width, c.height];
+	x0 = Math.max(0, x0 - 1);
+	y0 = Math.max(0, y0 - 1);
+	return [x0, y0, Math.min(c.width, x1 + 2) - x0, Math.min(c.height, y1 + 2) - y0];
+}
+
+/** Copies part of a canvas, [x, y, w, h], onto a canvas of its own. */
+function cropCanvas(canvas, [x, y, w, h]) {
+	const c = document.createElement("canvas");
+	c.width = w;
+	c.height = h;
+	c.getContext("2d").drawImage(canvas, x, y, w, h, 0, 0, w, h);
+	return c;
+}
+
+async function post(job, pass, canvas) {
+	await fetch(`/result?id=${encodeURIComponent(job.id)}&pass=${pass}`, { method: "POST", body: canvas.toDataURL("image/png") });
+}
+
+/** Loads a model, applies the job's rotation and returns it with its bounding box. */
+async function load(job) {
+	const gltf = await loader.loadAsync(job.url);
+	const root = new THREE.Group();
+	const model = gltf.scene;
+	// Drop pieces the job doesn't want (colour cards, rigging, extra variants), matching
+	// mesh or material names: "keep" lists the only pieces to show, "hide" ones to remove.
+	const names = (o) => [o.name, ...(Array.isArray(o.material) ? o.material : [o.material]).map((m) => m?.name ?? "")];
+	model.traverse((o) => {
+		if (!o.isMesh) return;
+		const n = names(o);
+		if (job.keep?.length && !job.keep.some((k) => n.includes(k))) o.visible = false;
+		if (job.hide?.some((h) => n.includes(h))) o.visible = false;
+	});
+	const [rx, ry, rz] = (job.rotation ?? [0, 0, 0]).map((d) => (d * Math.PI) / 180);
+	model.rotation.set(rx, ry, rz, "YXZ");
+	root.add(model);
+	root.updateMatrixWorld(true);
+	const box = new THREE.Box3();
+	model.traverse((o) => { if (o.isMesh && o.visible) box.expandByObject(o); });
+	return { root, model, box };
+}
+
+/** Narrows the box to the job's crop, [x0, x1, y0, y1] as fractions (y from the bottom). */
+function cropBox(box, crop) {
+	if (!crop) return box;
+	const size = box.getSize(new THREE.Vector3());
+	const [x0, x1, y0, y1] = crop;
+	return new THREE.Box3(
+		new THREE.Vector3(box.min.x + size.x * x0, box.min.y + size.y * y0, box.min.z),
+		new THREE.Vector3(box.min.x + size.x * x1, box.min.y + size.y * y1, box.max.z),
+	);
+}
+
+function camera(box) {
+	const size = box.getSize(new THREE.Vector3());
+	const center = box.getCenter(new THREE.Vector3());
+	const cam = new THREE.OrthographicCamera(-size.x / 2, size.x / 2, size.y / 2, -size.y / 2, 0.001, size.z * 4 + 10);
+	cam.position.set(center.x, center.y, box.max.z + size.z + 1);
+	cam.lookAt(center.x, center.y, center.z);
+	return cam;
+}
+
+function swapMaterials(model, make) {
+	const originals = new Map();
+	model.traverse((o) => {
+		if (!o.isMesh) return;
+		originals.set(o, o.material);
+		const mats = Array.isArray(o.material) ? o.material : [o.material];
+		const next = mats.map((m) => make(m, o));
+		o.material = Array.isArray(o.material) ? next : next[0];
+	});
+	return () => originals.forEach((m, o) => (o.material = m));
+}
+
+/** A photo texture, scaled to job.width square, passed through as the albedo image. */
+async function texture(job) {
+	const img = new Image();
+	img.src = job.url;
+	await img.decode();
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = job.width;
+	const ctx = canvas.getContext("2d");
+	ctx.imageSmoothingQuality = "high";
+	ctx.drawImage(img, 0, 0, job.width, job.width);
+	await post(job, "albedo", canvas);
+	return { size: [1, 1, 0], width: job.width, height: job.width };
+}
+
+/** Small seeded random numbers, so each palm variant comes out the same every bake. */
+function seeded(seed) {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+let bark;
+async function barkTexture(url) {
+	if (!bark) {
+		bark = await new THREE.TextureLoader().loadAsync(url);
+		bark.colorSpace = THREE.SRGBColorSpace;
+		bark.wrapS = bark.wrapT = THREE.RepeatWrapping;
+	}
+	return bark;
+}
+
+/**
+ * A coconut palm built from scratch (no CC0 palm scan exists): a leaning, tapering trunk
+ * with leaf-scar rings and real bark texture, a crown of arching fronds made of hundreds of
+ * leaflets, a few dead fronds hanging down, and a cluster of coconuts.
+ */
+async function palm(job) {
+	const r = seeded(job.seed ?? 1);
+	const H = job.height ?? 7;
+	const lean = (job.lean ?? 0.25) * H;
+	const root = new THREE.Group();
+	const model = new THREE.Group();
+	root.add(model);
+
+	// Trunk.
+	const curve = new THREE.CubicBezierCurve3(
+		new THREE.Vector3(0, 0, 0),
+		new THREE.Vector3(lean * 0.05, H * 0.35, 0),
+		new THREE.Vector3(lean * 0.55, H * 0.75, 0),
+		new THREE.Vector3(lean, H, 0),
+	);
+	const rings = 120;
+	const sides = 14;
+	const pos = [];
+	const uv = [];
+	const idx = [];
+	for (let i = 0; i <= rings; i++) {
+		const t = i / rings;
+		const p = curve.getPoint(t);
+		const tan = curve.getTangent(t);
+		const side = new THREE.Vector3(0, 0, 1);
+		const out = new THREE.Vector3().crossVectors(tan, side).normalize();
+		// Wider flared base, slim top, and a bump every leaf-scar ring.
+		const radius = 0.2 * (1 - 0.3 * t) * (1 + 0.5 * Math.exp(-t * 18)) * (1 + 0.05 * Math.sin(t * H * 14));
+		for (let j = 0; j <= sides; j++) {
+			const a = (j / sides) * Math.PI * 2;
+			const v = out.clone().multiplyScalar(Math.cos(a) * radius).add(side.clone().multiplyScalar(Math.sin(a) * radius));
+			pos.push(p.x + v.x, p.y + v.y, p.z + v.z);
+			uv.push(j / sides, (t * H) / 1.2);
+		}
+	}
+	for (let i = 0; i < rings; i++)
+		for (let j = 0; j < sides; j++) {
+			const a = i * (sides + 1) + j;
+			const b = a + sides + 1;
+			idx.push(a, b, a + 1, b, b + 1, a + 1);
+		}
+	const trunkGeo = new THREE.BufferGeometry();
+	trunkGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+	trunkGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+	trunkGeo.setIndex(idx);
+	trunkGeo.computeVertexNormals();
+	model.add(new THREE.Mesh(trunkGeo, new THREE.MeshStandardMaterial({ map: await barkTexture(job.bark), color: new THREE.Color(0.72, 0.66, 0.58) })));
+
+	// Fronds.
+	const top = curve.getPoint(1);
+	const fpos = [];
+	const fcol = [];
+	const fidx = [];
+	const quad = (a, b, c, d, ca, cb) => {
+		const base = fpos.length / 3;
+		for (const [p, col] of [[a, ca], [b, ca], [c, cb], [d, cb]]) {
+			fpos.push(p.x, p.y, p.z);
+			fcol.push(col.r, col.g, col.b);
+		}
+		fidx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+	};
+	const fronds = 15 + Math.floor(r() * 5);
+	for (let k = 0; k < fronds; k++) {
+		const dead = k < 2;
+		const yaw = (k / fronds) * Math.PI * 2 + r() * 0.4;
+		const dir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+		const L = (dead ? 2.2 : 2.6 + r() * 1.2) * (H / 7);
+		const lift = dead ? -0.2 : 0.25 + r() * 0.55;
+		const droop = dead ? 1.6 : 0.8 + r() * 0.6;
+		const at = (s) => top.clone().add(dir.clone().multiplyScalar(L * s * (dead ? 0.45 : 1))).add(new THREE.Vector3(0, L * (lift * Math.sin(Math.PI * s * 0.7) - droop * s * s) * (dead ? 1.4 : 1), 0));
+		const green = dead ? new THREE.Color(0.36, 0.26, 0.14) : new THREE.Color().setHSL(0.27 + r() * 0.03, 0.5, 0.13 + r() * 0.05);
+		const tip = dead ? new THREE.Color(0.5, 0.38, 0.22) : new THREE.Color().setHSL(0.2 + r() * 0.03, 0.45, 0.26 + r() * 0.06);
+		const steps = 64;
+		for (let i = 0; i < steps; i++) {
+			const s0 = i / steps;
+			const s1 = (i + 1) / steps;
+			const p0 = at(s0);
+			const p1 = at(s1);
+			const tan = p1.clone().sub(p0).normalize();
+			const across = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+			// Rachis (the midrib).
+			const w = 0.035 * (1 - s0 * 0.8);
+			quad(p0.clone().addScaledVector(across, -w), p0.clone().addScaledVector(across, w), p1.clone().addScaledVector(across, w), p1.clone().addScaledVector(across, -w), new THREE.Color(0.45, 0.4, 0.22), new THREE.Color(0.45, 0.4, 0.22));
+			if (s0 < 0.1) continue;
+			// A pair of long, narrow leaflets hanging down from the midrib in a deep V, each
+			// bent in two segments. Some are missing or torn short, as on real palms.
+			const len = (dead ? 0.4 : 0.85) * Math.pow(Math.sin(Math.PI * Math.min(1, (s0 - 0.06) * 1.05)), 0.7) * (H / 7);
+			for (const sideSign of [-1, 1]) {
+				if (r() < 0.12) continue;
+				const torn = r() < 0.15 ? 0.45 + r() * 0.3 : 1;
+				const out1 = across.clone().multiplyScalar(sideSign * 0.75).add(new THREE.Vector3(0, -0.25, 0)).add(tan.clone().multiplyScalar(0.45)).normalize();
+				const out2 = across.clone().multiplyScalar(sideSign * 0.35).add(new THREE.Vector3(0, -0.95 - (dead ? 0.5 : 0.25 * r()), 0)).add(tan.clone().multiplyScalar(0.3)).normalize();
+				const lw = 0.022 * (H / 7);
+				const a = p0;
+				const b = p0.clone().addScaledVector(tan, lw * 2.4);
+				const mid = len * 0.45 * torn;
+				const c1 = b.clone().addScaledVector(out1, mid);
+				const d1 = a.clone().addScaledVector(out1, mid);
+				const c2 = c1.clone().addScaledVector(out2, len * 0.55 * torn).addScaledVector(tan, -lw);
+				const d2 = d1.clone().addScaledVector(out2, len * 0.55 * torn).addScaledVector(tan, -lw * 1.6);
+				const shade = 0.8 + r() * 0.4;
+				const g = green.clone().multiplyScalar(shade);
+				const m = green.clone().lerp(tip, 0.5).multiplyScalar(shade);
+				quad(a, b, c1, d1, g, m);
+				quad(d1, c1, c2, d2, m, tip.clone().multiplyScalar(shade));
+			}
+		}
+	}
+	const frondGeo = new THREE.BufferGeometry();
+	frondGeo.setAttribute("position", new THREE.Float32BufferAttribute(fpos, 3));
+	frondGeo.setAttribute("color", new THREE.Float32BufferAttribute(fcol, 3));
+	frondGeo.setIndex(fidx);
+	frondGeo.computeVertexNormals();
+	model.add(new THREE.Mesh(frondGeo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+
+	// Coconuts.
+	const nutMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.32, 0.3, 0.12) });
+	for (let i = 0; i < 6; i++) {
+		const a = r() * Math.PI * 2;
+		const nut = new THREE.Mesh(new THREE.SphereGeometry(0.11 * (H / 7), 12, 10), nutMat);
+		nut.position.set(top.x + Math.cos(a) * 0.17, top.y - 0.15 - r() * 0.15, top.z + Math.sin(a) * 0.17);
+		model.add(nut);
+	}
+
+	root.updateMatrixWorld(true);
+	const box = new THREE.Box3().setFromObject(model);
+	return { root, model, box };
+}
+
+async function bake(job) {
+	if (job.kind === "texture") return texture(job);
+	const { root, model, box: whole } = job.kind === "palm" ? await palm(job) : await load(job);
+	// Cut off museum display stands: everything below clipBottom (fraction of the height).
+	if (job.clipBottom) {
+		const h = whole.max.y - whole.min.y;
+		const y = whole.min.y + h * job.clipBottom;
+		renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -y)];
+		whole.min.y = y;
+	} else renderer.clippingPlanes = [];
+	const box = cropBox(whole, job.crop);
+	const size = box.getSize(new THREE.Vector3());
+	const scene = new THREE.Scene();
+	scene.add(root);
+
+	if (job.pass === "names") {
+		const lines = [];
+		model.traverse((o) => {
+			if (!o.isMesh) return;
+			const b = new THREE.Box3().setFromObject(o);
+			const c = b.getCenter(new THREE.Vector3());
+			const z = b.getSize(new THREE.Vector3());
+			const mat = Array.isArray(o.material) ? o.material.map((m) => m.name).join("+") : o.material.name;
+			lines.push(`${job.id}: "${o.name}" mat="${mat}" centre=${c.toArray().map((v) => v.toFixed(2))} size=${z.toArray().map((v) => v.toFixed(2))}`);
+		});
+		await log(lines.join("\n"));
+		return { size: [size.x, size.y, size.z] };
+	}
+
+	if (job.pass === "preview") {
+		const s = 320;
+		const sheet = document.createElement("canvas");
+		sheet.width = s * 3;
+		sheet.height = s + 24;
+		const ctx = sheet.getContext("2d");
+		ctx.fillStyle = "#333";
+		ctx.fillRect(0, 0, sheet.width, sheet.height);
+		scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.6));
+		const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+		sun.position.set(1, 2, 3);
+		scene.add(sun);
+		const views = [[0, 0], [0, -90], [-90, 0]];
+		for (let v = 0; v < 3; v++) {
+			const [vx, vy] = views[v];
+			root.rotation.set((vx * Math.PI) / 180, (vy * Math.PI) / 180, 0);
+			root.updateMatrixWorld(true);
+			const b = new THREE.Box3().setFromObject(root);
+			const bs = b.getSize(new THREE.Vector3());
+			const c = b.getCenter(new THREE.Vector3());
+			const half = Math.max(bs.x, bs.y) / 2;
+			const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.001, bs.z * 4 + 10);
+			cam.position.set(c.x, c.y, b.max.z + bs.z + 1);
+			cam.lookAt(c);
+			renderer.setSize(s, s);
+			renderer.setClearColor(0x333333, 1);
+			renderer.render(scene, cam);
+			ctx.drawImage(renderer.domElement, v * s, 24);
+		}
+		ctx.fillStyle = "#fff";
+		ctx.font = "14px sans-serif";
+		ctx.fillText(`${job.id}  ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}  (front | from right | from top)`, 6, 17);
+		await post(job, "preview", sheet);
+		return { size: [size.x, size.y, size.z] };
+	}
+
+	// Output size: job.width pixels across, height to match the model's aspect.
+	const width = job.width;
+	const height = Math.max(1, Math.round((width * size.y) / size.x));
+	renderer.setSize(width, height);
+	renderer.setClearColor(0x000000, 0);
+	const cam = camera(box);
+
+	// Albedo: unlit colour. Alpha-tested foliage keeps its cut-outs.
+	let restore = swapMaterials(model, (m, mesh) => new THREE.MeshBasicMaterial({
+		map: m.map ?? null,
+		color: m.color ?? new THREE.Color(1, 1, 1),
+		vertexColors: !!mesh.geometry.attributes.color && !m.map,
+		alphaTest: m.alphaTest || (m.transparent ? 0.5 : 0),
+		transparent: false,
+		side: THREE.DoubleSide,
+	}));
+	renderer.render(scene, cam);
+	// Trimmed sprites lose any empty margin, so their size and placement match what's visible.
+	const rect = job.trim ? opaqueRect(renderer.domElement) : [0, 0, width, height];
+	const out = (canvas) => (job.trim ? cropCanvas(canvas, rect) : canvas);
+	await post(job, "albedo", out(renderer.domElement));
+	restore();
+
+	// Normals in view space, including the scan's fine detail from its normal map.
+	restore = swapMaterials(model, (m) => {
+		const mat = new THREE.MeshNormalMaterial({ normalMap: m.normalMap ?? null, side: THREE.DoubleSide });
+		if (m.normalScale) mat.normalScale.copy(m.normalScale);
+		return mat;
+	});
+	// Normals are data, not colour: write them without sRGB encoding.
+	renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+	renderer.render(scene, cam);
+	renderer.outputColorSpace = THREE.SRGBColorSpace;
+	await post(job, "normal", out(renderer.domElement));
+	restore();
+
+	return { size: [(size.x * rect[2]) / width, (size.y * rect[3]) / height, size.z], width: rect[2], height: rect[3] };
+}
+
+const jobs = await (await fetch("/jobs")).json();
+for (const job of jobs) {
+	try {
+		const info = await bake(job);
+		await fetch(`/info?id=${encodeURIComponent(job.id)}`, { method: "POST", body: JSON.stringify(info) });
+	} catch (e) {
+		await log(`error: ${job.id}: ${e?.stack ?? e}`);
+	}
+}
+await fetch("/done", { method: "POST" });
+</script>
+</body>
+</html>

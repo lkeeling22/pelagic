@@ -1,0 +1,9 @@
+node_modules/
+*.sdPlugin/bin
+*.sdPlugin/logs
+*.streamDeckPlugin
+dist/
+.env
+.env.*
+# The art is licensed and may not be redistributed: never commit it here.
+com.reform.pelagic.sdPlugin/assets/

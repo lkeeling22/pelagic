@@ -1,0 +1,75 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "Pelagic",
+	"Version": "1.0.0.0",
+	"Author": "Reform",
+	"Actions": [
+		{
+			"Name": "Pelagic Tile",
+			"UUID": "com.reform.pelagic.tile",
+			"Icon": "imgs/actions/tile/icon",
+			"Tooltip": "One tile of the ocean. Fill every key on a page with it; tap to splash, hold to leave.",
+			"PropertyInspectorPath": "ui/pelagic.html",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": false,
+			"States": [
+				{
+					"Image": "imgs/actions/tile/key",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Open Pelagic",
+			"UUID": "com.reform.pelagic.open",
+			"Icon": "imgs/actions/open/icon",
+			"Tooltip": "Opens the Pelagic ocean profile for this deck. Hold any ocean key to open its exit menu.",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/open/key",
+					"ShowTitle": false
+				}
+			]
+		}
+	],
+	"Category": "Pelagic",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Turns your whole Stream Deck into one pixel-art ocean: real wave physics, reef fish that roam at true-to-life sizes, rare visitors, a fishing boat, and a splash wherever you tap.",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Profiles": [
+		{
+			"Name": "profiles/Pelagic",
+			"DeviceType": 0,
+			"Readonly": false,
+			"DontAutoSwitchWhenInstalled": true,
+			"AutoInstall": true
+		},
+		{
+			"Name": "profiles/Pelagic XL",
+			"DeviceType": 2,
+			"Readonly": false,
+			"DontAutoSwitchWhenInstalled": true,
+			"AutoInstall": true
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"UUID": "com.reform.pelagic"
+}

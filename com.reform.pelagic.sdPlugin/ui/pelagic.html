@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+	<head lang="en">
+		<meta charset="utf-8" />
+		<title>Pelagic settings</title>
+		<!-- sdpi-components v4.0.1 (Elgato), bundled so the panel works offline. -->
+		<script src="sdpi-components.js"></script>
+		<style>
+			details {
+				border-top: 1px solid #3d3d3d;
+				padding: 2px 0 6px 0;
+			}
+			summary,
+			.hint {
+				font-family: "Segoe UI", Arial, sans-serif;
+			}
+			summary {
+				cursor: pointer;
+				color: #d8d8d8;
+				font-size: 9pt;
+				font-weight: 600;
+				letter-spacing: 0.02em;
+				padding: 8px 8px 6px 8px;
+				user-select: none;
+			}
+			summary::marker {
+				color: #8a8a8a;
+			}
+			.hint {
+				color: #9a9a9a;
+				font-size: 9pt;
+				line-height: 1.4;
+				margin: 6px 8px 0 8px;
+			}
+			.reset {
+				border-top: 1px solid #3d3d3d;
+				padding-top: 8px;
+				margin-top: 4px;
+			}
+		</style>
+	</head>
+	<body>
+		<!-- Every control is "global": all ocean keys share one set of settings. Ranges and
+		     defaults match LIMITS and DEFAULT_SETTINGS in src/settings.ts. -->
+
+		<details open>
+			<summary>Water</summary>
+			<sdpi-item label="Water level %">
+				<sdpi-range setting="waterLevel" global min="50" max="100" step="1" default="75" showlabels></sdpi-range>
+			</sdpi-item>
+		</details>
+
+		<details open>
+			<summary>Look</summary>
+			<sdpi-item label="Environment">
+				<sdpi-select setting="theme" global default="tropical">
+					<option value="tropical">Tropical reef</option>
+					<option value="kelp">Kelp forest</option>
+					<option value="open">Open ocean</option>
+					<option value="murky">Murky coast</option>
+					<option value="deep">Deep sea at night</option>
+					<option value="custom">Custom water (pick below)</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Custom water">
+				<sdpi-color setting="customWater" global default="#2ec4e6"></sdpi-color>
+			</sdpi-item>
+			<sdpi-item label="Custom sand">
+				<sdpi-color setting="customSand" global default="#f3d38b"></sdpi-color>
+			</sdpi-item>
+			<sdpi-item label="Custom plants">
+				<sdpi-color setting="customPlant" global default="#2fbf71"></sdpi-color>
+			</sdpi-item>
+			<sdpi-item label="Time of day">
+				<sdpi-select setting="timeOfDay" global default="clock">
+					<option value="clock">Follow my PC clock</option>
+					<option value="cycle">Run through the day</option>
+					<option value="sunrise">Sunrise</option>
+					<option value="day">Day</option>
+					<option value="sunset">Sunset</option>
+					<option value="night">Night</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Day length (min)">
+				<sdpi-range setting="cycleMinutes" global min="2" max="60" step="1" default="10" showlabels></sdpi-range>
+			</sdpi-item>
+			<p class="hint" style="margin-top: -2px">Minutes for a whole day when running through the day.</p>
+			<sdpi-item label="Frame rate">
+				<sdpi-range setting="fps" global min="10" max="30" step="1" default="10" showlabels></sdpi-range>
+			</sdpi-item>
+			<p class="hint" style="margin-top: -2px">Frames per second. 10 is lightest on your PC; higher is smoother. If your PC can't keep up, the ocean lowers it by itself.</p>
+		</details>
+
+
+
+		<details>
+			<summary>Tide</summary>
+			<sdpi-item label="Tide">
+				<sdpi-checkbox setting="tide" global label="Water rises and falls on its own"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="Tide height %">
+				<sdpi-range setting="tideHeight" global min="5" max="40" step="1" default="15" showlabels></sdpi-range>
+			</sdpi-item>
+			<sdpi-item label="Tide length (s)">
+				<sdpi-range setting="tidePeriod" global min="10" max="300" step="5" default="60" showlabels></sdpi-range>
+			</sdpi-item>
+		</details>
+
+		<details>
+			<summary>Key press</summary>
+			<sdpi-item label="Splash size">
+				<sdpi-range setting="pressSplash" global min="0" max="2" step="0.1" default="1" showlabels></sdpi-range>
+			</sdpi-item>
+			<p class="hint" style="margin-top: -2px">Tap a key to splash the water above it. 0 turns tapping off. Holding a key still opens the exit menu.</p>
+		</details>
+
+		<details>
+			<summary>Plants</summary>
+			<sdpi-item label="Plants">
+				<sdpi-checkbox setting="plants" global default="true" label="Kelp and sea grass"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="How many">
+				<sdpi-range setting="plantCount" global min="0" max="20" step="1" default="4" showlabels></sdpi-range>
+			</sdpi-item>
+			<sdpi-item label="Height">
+				<sdpi-select setting="plantHeight" global default="medium">
+					<option value="small">Short</option>
+					<option value="medium">Medium</option>
+					<option value="large">Tall</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Sway">
+				<sdpi-range setting="plantSway" global min="0" max="2" step="0.1" default="1" showlabels></sdpi-range>
+			</sdpi-item>
+		</details>
+
+
+		<details>
+			<summary>Fish</summary>
+			<sdpi-item label="Fish">
+				<sdpi-checkbox setting="fish" global default="true" label="Swimming fish"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="How many">
+				<sdpi-range setting="fishCount" global min="0" max="15" step="1" default="6" showlabels></sdpi-range>
+			</sdpi-item>
+			<p class="hint" style="margin-top: -2px">Every fish keeps its real-life size compared with the others. Now and then one swims off the deck and a different one swims in, never more than two of a kind.</p>
+		</details>
+
+
+
+		<details>
+			<summary>Other sea life</summary>
+			<sdpi-item label="Crab">
+				<sdpi-checkbox setting="crab" global default="true" label="A crab walks the sand"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="Fishing boat">
+				<sdpi-checkbox setting="boat" global default="true" label="A little boat floats on top, its line cast"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="Jellyfish">
+				<sdpi-checkbox setting="residentJelly" global default="false" label="Jellyfish live in the tank"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="How many">
+				<sdpi-range setting="jellyCount" global min="0" max="4" step="1" default="1" showlabels></sdpi-range>
+			</sdpi-item>
+			<sdpi-item label="Starfish">
+				<sdpi-checkbox setting="starfish" global default="true" label="Starfish on the rocks"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="How many">
+				<sdpi-range setting="starCount" global min="0" max="5" step="1" default="2" showlabels></sdpi-range>
+			</sdpi-item>
+			<sdpi-item label="Visitors">
+				<sdpi-checkbox setting="visitors" global default="true" label="Guests swim in from off the deck"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="Every (min)">
+				<sdpi-range setting="visitorEvery" global min="0.5" max="10" step="0.5" default="1.5" showlabels></sdpi-range>
+			</sdpi-item>
+			<sdpi-item label="Who visits">
+				<sdpi-checkbox setting="visitJelly" global default="true" label="Jellyfish"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="">
+				<sdpi-checkbox setting="visitTurtle" global default="true" label="Sea turtle"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="">
+				<sdpi-checkbox setting="visitOctopus" global default="true" label="Octopus (rare)"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="">
+				<sdpi-checkbox setting="visitMermaid" global default="true" label="Mermaid (rarest)"></sdpi-checkbox>
+				<sdpi-checkbox setting="visitBig" global default="true" label="Big fish passing through (shark, ray, swordfish, moray, anglerfish at night, blobfish)"></sdpi-checkbox>
+			</sdpi-item>
+			<p class="hint" style="margin-top: -2px">Average minutes between guests, one at a time. A splash sends them darting away.</p>
+		</details>
+
+
+		<div class="reset">
+			<sdpi-item>
+				<sdpi-button id="reset">Reset all to defaults</sdpi-button>
+			</sdpi-item>
+		</div>
+
+		<p class="hint">
+			Settings apply to every ocean key at once. Plant and fish counts are for a 15-key deck; an XL gets proportionally more.
+		</p>
+
+		<script>
+			// Clearing global settings makes the plugin fall back to every default; reloading the
+			// panel makes each control show its default again. The first click only arms the
+			// button, so a stray click can't wipe everything.
+			const reset = document.getElementById("reset");
+			let armed;
+			reset.addEventListener("click", async () => {
+				if (!armed) {
+					reset.textContent = "Click again to reset everything";
+					armed = setTimeout(() => {
+						armed = undefined;
+						reset.textContent = "Reset all to defaults";
+					}, 3000);
+					return;
+				}
+				clearTimeout(armed);
+				await SDPIComponents.streamDeckClient.setGlobalSettings({});
+				location.reload();
+			});
+		</script>
+	</body>
+</html>
