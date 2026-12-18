@@ -36,7 +36,7 @@ Elgato and Stream Deck are trademarks of Corsair Memory, Inc. Pelagic is an inde
 
 ## No warranty
 
-Pelagic is provided "as is", without warranty of any kind. It is a live animation that uses your computer's processor continuously. On older or low-power computers it may run slowly and increase CPU use, heat, fan noise and battery drain. The Stream Deck XL profile is included but has never been tested on a real XL. To the extent the law allows, Reform is not liable for any damage or loss arising from using Pelagic.
+Pelagic is provided "as is", without warranty of any kind. It is a live animation that uses your computer's processor continuously. On older or low-power computers it may run slowly and increase CPU use, heat, fan noise and battery drain. An XL has twice the keys to draw, so it uses more. To the extent the law allows, Reform is not liable for any damage or loss arising from using Pelagic.
 
 ## Contact
 

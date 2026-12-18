@@ -18,7 +18,7 @@ Found a problem or have a question? [Open an issue](https://github.com/lkeeling2
 
 - Windows 10 or 11
 - Stream Deck app 7.1 or later
-- A 15-key Stream Deck (MK.2 or original). An XL profile is included but has never been tested on a real XL.
+- A Stream Deck MK.2 / original (15 keys) or Stream Deck XL (32 keys). Profiles for both are included.
 
 ## About this repository
 

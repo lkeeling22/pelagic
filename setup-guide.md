@@ -6,7 +6,7 @@ Pelagic turns your whole Stream Deck into one pixel-art aquarium. Setup takes ab
 
 - Windows 10 or 11
 - Stream Deck app 7.1 or later
-- A 15-key Stream Deck (MK.2 or original). An XL profile is included too, but it has never been tested on a real XL.
+- A Stream Deck MK.2 / original (15 keys) or Stream Deck XL (32 keys). Profiles for both are included.
 
 ## 1. Install
 
