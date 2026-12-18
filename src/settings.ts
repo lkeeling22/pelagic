@@ -21,8 +21,10 @@ export const PX_PER_METRE: Record<ViewDistance, number> = { near: 240, medium: 1
  */
 export type OceanSettings = {
 	// Water
-	/** Percent of the deck height that is water. */
+	/** Percent of the deck height that is water, on a 15-key deck. */
 	waterLevel: number;
+	/** The same on an XL (4 rows of keys), which can go lower. */
+	waterLevelXL: number;
 	/** Multiplies every splash, wave and slosh. */
 	waveStrength: number;
 	/** 0 = waves ring on for a long time, 1 = they settle quickly. */
@@ -112,6 +114,7 @@ export type OceanSettings = {
 
 export const DEFAULT_SETTINGS: Readonly<OceanSettings> = {
 	waterLevel: 75,
+	waterLevelXL: 55,
 	waveStrength: 1,
 	waveCalm: 0.5,
 	droplets: true,
@@ -202,6 +205,7 @@ export const FIXED_SETTINGS: readonly (keyof OceanSettings)[] = [
 /** Allowed range of every numeric setting. The settings panel uses the same ranges. */
 export const LIMITS = {
 	waterLevel: { min: 50, max: 100 },
+	waterLevelXL: { min: 30, max: 100 },
 	waveStrength: { min: 0.2, max: 2 },
 	waveCalm: { min: 0, max: 1 },
 	tideHeight: { min: 5, max: 40 },
@@ -225,7 +229,7 @@ export const LIMITS = {
 } as const satisfies Partial<Record<keyof OceanSettings, { min: number; max: number }>>;
 
 /** Settings that are whole numbers. */
-const INTEGERS = new Set<keyof typeof LIMITS>(["waterLevel", "tideHeight", "tidePeriod", "plantCount", "fishCount", "scenePixel", "jellyCount", "starCount", "cycleMinutes", "fps"]);
+const INTEGERS = new Set<keyof typeof LIMITS>(["waterLevel", "waterLevelXL", "tideHeight", "tidePeriod", "plantCount", "fishCount", "scenePixel", "jellyCount", "starCount", "cycleMinutes", "fps"]);
 
 const SIZES: readonly Size[] = ["small", "medium", "large"];
 const AMOUNTS: readonly Amount[] = ["few", "some", "lots"];
@@ -256,6 +260,11 @@ function oneOf<T extends string>(value: unknown, options: readonly T[], fallback
  * see, upgradeSettings() clears those saved values once, so decks pick up the new defaults;
  * anything set after that is kept.
  */
+/** The water level for a deck with this many rows of keys: an XL has its own. */
+export function waterLevelFor(settings: OceanSettings, rows: number): number {
+	return rows >= 4 ? settings.waterLevelXL : settings.waterLevel;
+}
+
 export const SETTINGS_VERSION = 4;
 const RESET_IN_VERSION: Record<number, readonly string[]> = {
 	// Iteration 05: fuller tank, smaller fish, more of them.

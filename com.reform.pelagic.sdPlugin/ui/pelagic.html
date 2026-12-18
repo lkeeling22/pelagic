@@ -45,8 +45,12 @@
 
 		<details open>
 			<summary>Water</summary>
-			<sdpi-item label="Water level %">
+			<!-- Each kind of deck has its own water level; the script below shows the one for this deck. -->
+			<sdpi-item label="Water level %" id="level-15">
 				<sdpi-range setting="waterLevel" global min="50" max="100" step="1" default="75" showlabels></sdpi-range>
+			</sdpi-item>
+			<sdpi-item label="Water level %" id="level-xl" style="display: none">
+				<sdpi-range setting="waterLevelXL" global min="30" max="100" step="1" default="55" showlabels></sdpi-range>
 			</sdpi-item>
 		</details>
 
@@ -202,6 +206,14 @@
 		</p>
 
 		<script>
+			// An XL (4 rows of keys) gets its own water level slider, which goes lower.
+			SDPIComponents.streamDeckClient.getConnectionInfo().then(({ actionInfo, info }) => {
+				const device = (info?.devices ?? []).find((d) => d.id === actionInfo?.device);
+				const xl = (device?.size?.rows ?? 3) >= 4;
+				document.getElementById("level-15").style.display = xl ? "none" : "";
+				document.getElementById("level-xl").style.display = xl ? "" : "none";
+			});
+
 			// Clearing global settings makes the plugin fall back to every default; reloading the
 			// panel makes each control show its default again. The first click only arms the
 			// button, so a stray click can't wipe everything.

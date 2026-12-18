@@ -31,7 +31,7 @@ import type { Visitor } from "./visitors.ts";
 import { Water } from "./water.ts";
 import { type Boat, makeBoat, stepBoat } from "./boat.ts";
 import type { OceanSettings } from "../settings.ts";
-import { DEFAULT_SETTINGS, PX_PER_METRE } from "../settings.ts";
+import { DEFAULT_SETTINGS, PX_PER_METRE, waterLevelFor } from "../settings.ts";
 
 export type Chest = { x: number; y: number; w: number; h: number };
 /** A speck of marine snow. `z` is how far it is from the glass: far specks are dimmer and softer. */
@@ -71,6 +71,10 @@ type Guest = keyof typeof GUEST_WEIGHT;
 export class OceanWorld implements Env {
 	readonly width: number;
 	readonly height: number;
+	/** Rows of keys (72 world px each): 3 on a 15-key deck, 4 on an XL. */
+	get rows(): number {
+		return Math.round(this.height / 72);
+	}
 	readonly water: Water;
 	readonly rand: Random;
 	time = 0;
@@ -123,7 +127,7 @@ export class OceanWorld implements Env {
 		this.seed = seed;
 		this.scale = width / 360;
 		this.settings = settings;
-		this.water = new Water({ width, height, level: settings.waterLevel / 100, rand });
+		this.water = new Water({ width, height, level: waterLevelFor(settings, this.rows) / 100, rand });
 		this.seabed = new Float64Array(Math.ceil(width / SEABED_STEP) + 1);
 		this.water.floorY = (x) => this.seabedY(x);
 		this.configure(settings, true);
@@ -163,7 +167,8 @@ export class OceanWorld implements Env {
 
 		const w = this.water;
 		// "Mostly underwater" keeps just a sliver of sky and surface at the top.
-		w.baseLevel = (next.above === "underwater" ? Math.max(next.waterLevel, 90) : next.waterLevel) / 100;
+		const level = waterLevelFor(next, this.rows);
+		w.baseLevel = (next.above === "underwater" ? Math.max(level, 90) : level) / 100;
 		w.strength = next.waveStrength;
 		w.calm = next.waveCalm;
 		w.dropletsEnabled = next.droplets;

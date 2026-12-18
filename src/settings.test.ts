@@ -79,3 +79,12 @@ test("older saved settings take on the new defaults once, keeping everything els
 	assert.equal(s.theme, "kelp");
 	assert.equal(upgradeSettings({ ...up, waterLevel: 60 }), undefined, "and after that, the user's choices stick");
 });
+
+test("an XL has its own water level, which can go lower", async () => {
+	const { waterLevelFor } = await import("./settings.ts");
+	const s = parseSettings({});
+	assert.equal(waterLevelFor(s, 3), 75);
+	assert.equal(waterLevelFor(s, 4), 55);
+	assert.equal(parseSettings({ waterLevelXL: 10 }).waterLevelXL, 30, "an XL goes down to 30%");
+	assert.equal(parseSettings({ waterLevel: 30 }).waterLevel, 50, "a 15-key deck still stops at 50%");
+});

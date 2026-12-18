@@ -28,7 +28,7 @@ To open it from another profile, drag the **Open Pelagic** action (under Pelagic
 
 Click any key of the Pelagic profile in the Stream Deck app to open the settings panel. Settings apply to every key at once:
 
-- **Water:** how full the tank is (half full to the brim).
+- **Water:** how full the tank is: half full to the brim on a 15-key deck (75% to start), or down to 30% on an XL (55% to start). Each kind of deck keeps its own level.
 - **Look:** environment, custom water, sand and plant colours, time of day (follow your PC clock, run through the day, or one fixed time), day length, and frame rate.
 - **Tide:** the water rises and falls on its own.
 - **Key press:** splash size, or 0 to turn tapping off.

@@ -338,3 +338,10 @@ test("fish roam the whole water, not back and forth along one lane", () => {
 		assert.ok(p.xMax - p.xMin > w.width * 0.4, `${f.species} kept to one spot: ${(p.xMax - p.xMin).toFixed(0)} px`);
 	}
 });
+
+test("an XL fills to its own water level", () => {
+	const mk2 = make({ waterLevel: 75, waterLevelXL: 40 });
+	const xl = new OceanWorld(8 * 72, 4 * 72, { ...DEFAULT_SETTINGS, waterLevel: 75, waterLevelXL: 40 }, mulberry32(2));
+	assert.ok(Math.abs(mk2.water.meanY - 216 * 0.25) < 1);
+	assert.ok(Math.abs(xl.water.meanY - 288 * 0.6) < 1);
+});
